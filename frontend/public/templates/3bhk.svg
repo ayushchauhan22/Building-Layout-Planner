@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 334 274" font-family="Arial" font-size="9">
+<g stroke="#3b4a6b" stroke-width="2" fill="#ffffff">
+<rect x="0" y="0" width="120" height="120"/>
+<text x="60.0" y="60.0" text-anchor="middle" stroke="none" fill="#1e2a44">Bedroom 1</text>
+<text x="60.0" y="71.0" text-anchor="middle" stroke="none" fill="#6b7a90" font-size="8">16 m²</text>
+<rect x="120" y="0" width="60" height="120"/>
+<text x="150.0" y="60.0" text-anchor="middle" stroke="none" fill="#1e2a44">Bath</text>
+<text x="150.0" y="71.0" text-anchor="middle" stroke="none" fill="#6b7a90" font-size="8">8 m²</text>
+<rect x="180" y="0" width="150" height="120"/>
+<text x="255.0" y="60.0" text-anchor="middle" stroke="none" fill="#1e2a44">Kitchen</text>
+<text x="255.0" y="71.0" text-anchor="middle" stroke="none" fill="#6b7a90" font-size="8">20 m²</text>
+<rect x="0" y="120" width="180" height="150"/>
+<text x="90.0" y="195.0" text-anchor="middle" stroke="none" fill="#1e2a44">Living</text>
+<text x="90.0" y="206.0" text-anchor="middle" stroke="none" fill="#6b7a90" font-size="8">30 m²</text>
+<rect x="180" y="120" width="150" height="75.0"/>
+<text x="255.0" y="157.5" text-anchor="middle" stroke="none" fill="#1e2a44">Bedroom 2</text>
+<text x="255.0" y="168.5" text-anchor="middle" stroke="none" fill="#6b7a90" font-size="8">12.5 m²</text>
+<rect x="180" y="195.0" width="150" height="75.0"/>
+<text x="255.0" y="232.5" text-anchor="middle" stroke="none" fill="#1e2a44">Bedroom 3</text>
+<text x="255.0" y="243.5" text-anchor="middle" stroke="none" fill="#6b7a90" font-size="8">12.5 m²</text>
+<rect x="155.0" y="267" width="20" height="6" fill="#ffffff" stroke="#2f6fed"/>
+</g></svg>
