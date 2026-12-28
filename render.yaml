@@ -1,0 +1,19 @@
+# Render settings for the API. The website itself is on Vercel (root directory: frontend).
+services:
+  - type: web
+    name: building-layout-planner-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    envVars:
+      - key: APP_ALLOWED_ORIGIN
+        value: https://building-layout-planner.vercel.app
+      - key: APP_CSRF_SECRET
+        generateValue: true
+      - key: DB_URL # jdbc:postgresql://HOST/DATABASE?sslmode=require
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
