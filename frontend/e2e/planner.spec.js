@@ -1,9 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { addBuilding, addToMix, building, buildingCentre, createProject, dragBuildingBy, moveBuildingTo, openPlanner, percent, readCentre, rotateWithHandle, rotationField, signupViaUi } from "./helpers";
+import { addBuilding, addToMix, building, buildingCentre, createProject, dragBuildingBy, expectUnsavedChanges, moveBuildingTo, openPlanner, percent, problems, readCentre, rotateWithHandle, rotationField, signupViaUi } from "./helpers";
 
 const near = (value, expected, tolerance = 2) => expect(Math.abs(value - expected)).toBeLessThanOrEqual(tolerance);
 const mixStatus = (page) => page.getByTestId("mix-status");
-const chip = (page) => page.getByTestId("status-chip");
 const siteSvg = (page) => page.locator('svg[role="application"]');
 
 async function newPlanner(page, name = "Planner test", width = 120, length = 90) {
@@ -190,12 +189,12 @@ test.describe("planner: rotation", () => {
     await addBuilding(page);
     // park a building right next to the left site edge: fits when upright ...
     await moveBuildingTo(page, "Building 1", 12, 45);
-    await expect(chip(page)).toHaveCount(0);
+    await expect(problems(page)).toHaveCount(0);
     await expect(page.getByTestId("placement-notes")).toHaveCount(0);
     // ... but its rotated corners stick out of the site
     await rotationField(page).fill("45");
     await expect(page.getByTestId("placement-notes")).toContainText("outside the site boundary");
-    await expect(chip(page)).toContainText("Invalid");
+    await expect(problems(page)).toContainText("error");
     // visual highlighting as well as text: the invalid hatch is drawn over the footprint
     await expect(page.locator("g.building2d polygon[fill='url(#invalid-hatch)']").first()).toBeVisible();
   });
@@ -204,20 +203,20 @@ test.describe("planner: rotation", () => {
     await newPlanner(page);
     await addBuilding(page); // Building 1
     await addBuilding(page); // Building 2: click-to-add picks a free spot, so it starts without any problem
-    await expect(chip(page)).toHaveCount(0);
+    await expect(problems(page)).toHaveCount(0);
 
     // drag Building 2 on top of Building 1: collision
     const one = await readCentre(page, "Building 1");
     await moveBuildingTo(page, "Building 2", one.x + 3, one.z);
     await expect(page.getByTestId("placement-notes")).toContainText("overlaps Building 1");
-    await expect(chip(page)).toContainText("Invalid");
+    await expect(problems(page)).toContainText("error");
 
     await moveBuildingTo(page, "Building 2", one.x + 24 + 1, one.z); // 1 m gap (the tower is 24 m wide: two 9 m apartments around the 6 m core)
     await expect(page.getByTestId("placement-notes")).toContainText("less than 3 m from Building 1");
-    await expect(chip(page)).toContainText("Warning");
+    await expect(problems(page)).toContainText("warning");
 
     await moveBuildingTo(page, "Building 2", one.x + 24 + 7, one.z); // 7 m gap
-    await expect(chip(page)).toHaveCount(0);
+    await expect(problems(page)).toHaveCount(0);
   });
 });
 
@@ -270,7 +269,7 @@ test.describe("planner: apartment mix", () => {
     await page.getByRole("button", { name: "Remove 4 BHK Apartment from the mix" }).click();
     await expect(mixStatus(page)).toContainText("10% remaining");
     await expect(percent(page, "3 BHK Apartment")).toHaveValue("30");
-    await expect(chip(page)).toContainText("Invalid");
+    await expect(problems(page)).toContainText("error");
   });
 
   test("MX-3 a mix that is not exactly 100% cannot be saved; fixing it allows saving", async ({ page }) => {
@@ -282,7 +281,7 @@ test.describe("planner: apartment mix", () => {
     await percent(page, "3 BHK Apartment").fill("30"); // total 80
     await page.getByRole("button", { name: /^Save/ }).click();
     await expect(page.getByText(/must total exactly 100%/)).toBeVisible();
-    await expect(page.getByTestId("save-status")).toContainText("Unsaved changes");
+    await expectUnsavedChanges(page, true);
 
     await percent(page, "4 BHK Apartment").fill("20");
     await expect(mixStatus(page)).toContainText("Total 100%");
@@ -331,9 +330,9 @@ test.describe("planner: save, reopen, unsaved changes, 3D", () => {
 
   test("SV-2 leaving with unsaved changes warns (browser reload and in-app navigation)", async ({ page }) => {
     await newPlanner(page);
-    await expect(page.getByTestId("save-status")).not.toContainText("Unsaved");
+    await expectUnsavedChanges(page, false);
     await addBuilding(page);
-    await expect(page.getByTestId("save-status")).toContainText("Unsaved changes");
+    await expectUnsavedChanges(page, true);
 
     // in-app navigation is blocked with a dialog; "Stay" keeps the work
     await page.getByRole("link", { name: "Templates" }).click();

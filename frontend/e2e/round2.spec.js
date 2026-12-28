@@ -1,11 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { addBuilding, addToMix, apiCall, buildingCentre, createProject, makePlanPng, openPlanner, percent, readCentre, signupViaUi, siteSvg, siteToScreen } from "./helpers";
+import { addBuilding, addToMix, apiCall, buildingCentre, createProject, expectUnsavedChanges, makePlanPng, openPlanner, percent, problems, readCentre, signupViaUi, siteSvg, siteToScreen } from "./helpers";
 import { dialog as wd, reachReview, wizardNext as wnext, workspace } from "./wizard-helpers";
 
 const palette = (page, kind) => page.locator(`.palette__item[data-kind="${kind}"]`);
 const parking = (page) => page.locator('g.element2d[data-kind="parking"]');
 const basement = (page) => page.locator('g.element2d[data-kind="basement"]');
-const chip = (page) => page.getByTestId("status-chip");
 
 async function newPlanner(page, name = "Round 2", width = 120, length = 90) {
   await signupViaUi(page);
@@ -81,7 +80,7 @@ test.describe("tree on the left, placement icons on the right", () => {
     await expect(ghost).toHaveAttribute("data-status", "error");
     await page.mouse.up();
     await expect(page.locator("g.building2d")).toHaveCount(2);
-    await expect(chip(page)).toContainText("Invalid"); // still created, but flagged
+    await expect(problems(page)).toContainText("error"); // still created, but flagged
   });
 
   test("LP-4 both side panels collapse to a thin rail so the canvas can grow, and open again", async ({ page }) => {
@@ -109,14 +108,14 @@ test.describe("tree on the left, placement icons on the right", () => {
 });
 
 test.describe("inspector", () => {
-  test("IN-1 hierarchy: icon cards, no green banner, status chip only when needed, Add template above one compact total", async ({ page }) => {
+  test("IN-1 hierarchy: icon cards, no green banner, problems only when there are any, Add template above one compact total", async ({ page }) => {
     await newPlanner(page);
     await addBuilding(page);
     const panel = page.locator(".side-panel");
     await expect(panel.locator(".isection")).toHaveCount(3); // Floors, Footprint, Apartment mix
     await expect(panel.locator(".isection svg").first()).toBeVisible();
     await expect(panel.getByText(/valid placement/i)).toHaveCount(0);
-    await expect(chip(page)).toHaveCount(0); // valid: nothing to report
+    await expect(problems(page)).toHaveCount(0); // valid: nothing to report
     await expect(panel.getByText(/Total must equal/i)).toHaveCount(0);
     await expect(panel.getByText(/Advanced/)).toHaveCount(0);
 
@@ -128,7 +127,7 @@ test.describe("inspector", () => {
     expect(total.y).toBeGreaterThan(add.y);
     await expect(page.getByTestId("mix-status")).toHaveText("Total 100%");
 
-    // an invalid mix is said ONCE, right under the inputs, and puts a chip next to the name
+    // an invalid mix is said ONCE, right under the inputs, and counted in the status bar
     await addToMix(page, "3 BHK Apartment");
     await percent(page, "3 BHK Apartment").fill("0");
     await percent(page, "2 BHK Apartment").fill("100");
@@ -136,7 +135,7 @@ test.describe("inspector", () => {
     await percent(page, "4 BHK Apartment").fill("15");
     await expect(page.getByTestId("mix-status")).toContainText("Exceeds 100% by 15%");
     await expect(panel.getByText(/Exceeds 100% by 15%/)).toHaveCount(1);
-    await expect(chip(page)).toContainText("Invalid");
+    await expect(problems(page)).toContainText("error");
     await percent(page, "4 BHK Apartment").fill("0");
     await percent(page, "2 BHK Apartment").fill("85");
     await expect(page.getByTestId("mix-status")).toContainText("15% remaining");
@@ -194,7 +193,7 @@ test.describe("parking and basement", () => {
     await newPlanner(page);
     await addBuilding(page);
     await palette(page, "parking").click();
-    await expect(chip(page)).toHaveCount(0);
+    await expect(problems(page)).toHaveCount(0);
     const centre = await readCentre(page, "Building 1");
     const here = await buildingCentre(page, "Building 1");
     void here;
@@ -206,7 +205,7 @@ test.describe("parking and basement", () => {
     await page.mouse.move(target.x, target.y, { steps: 10 });
     await page.mouse.up();
     await expect(page.getByTestId("placement-notes")).toContainText("overlaps Building 1");
-    await expect(chip(page)).toContainText("Invalid");
+    await expect(problems(page)).toContainText("error");
     void centre;
 
     // delete: confirmation first
@@ -293,7 +292,7 @@ test.describe("templates edited later never change placed buildings silently", (
     expect((await corners(page)).includes(6)).toBe(true); // still the L: nothing changed behind the user's back
     await page.locator("g.building2d").first().click({ position: { x: 20, y: 20 }, force: true });
     await expect(page.getByTestId("template-stale")).toContainText("Template edited");
-    await expect(page.getByTestId("save-status")).not.toContainText("Unsaved"); // viewing it changed nothing
+    await expectUnsavedChanges(page, false); // viewing it changed nothing
 
     await page.getByRole("button", { name: "Update building" }).click();
     expect((await corners(page)).includes(6)).toBe(false);

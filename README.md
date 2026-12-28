@@ -84,7 +84,7 @@ The defaults work for local development, apart from the database password. Overr
 | `DB_USERNAME` | Database user | `postgres` |
 | `DB_PASSWORD` | Database password | none |
 | `APP_ALLOWED_ORIGIN` | Address of the frontend | `http://localhost:5173` |
-| `APP_STORAGE_DIR` | Folder for uploaded pictures | `./uploads` |
+| `BREVO_API_KEY`, `MAIL_FROM` | Send password reset emails through [Brevo](https://www.brevo.com) | none, links are written to `uploads/dev-outbox` |
 | `VITE_API_URL` | Address of the API, used by the frontend | `http://localhost:8080/api` |
 
 The `prod` profile also needs `APP_CSRF_SECRET` and must be served over HTTPS. The [technical documentation](docs/TECHNICAL_DOCUMENTATION.md#11-configuration-and-environment-variables) lists every setting.

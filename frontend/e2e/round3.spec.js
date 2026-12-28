@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
-  addBuilding, apiCall, buildingCentre, createProject, dragBuildingBy, imageToScreen, makeLabelledPlanPng, makePlanPng, openPlanner, part3d, readCentre,
+  addBuilding, apiCall, buildingCentre, createProject, dragBuildingBy, expectUnsavedChanges, imageToScreen, makeLabelledPlanPng, makePlanPng, openPlanner, part3d, problems, readCentre,
   rotationField, signupViaUi, siteSvg,
 } from "./helpers";
 import { dialog, fillDetails, openWizard, reachReview, uploadAndContinue, wizardBack, wizardNext, workspace } from "./wizard-helpers";
@@ -539,14 +539,13 @@ test.describe("8. selecting and editing in 2D and 3D", () => {
     await expect(page.getByTestId("part-card")).toContainText("Apartment 1");
 
     // a tiny wiggle is a click, not a move
-    const dirty = page.getByTestId("save-status");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("Project saved")).toBeVisible();
     await page.mouse.move(roof.x, roof.y);
     await page.mouse.down();
     await page.mouse.move(roof.x + 2, roof.y + 1);
     await page.mouse.up();
-    await expect(dirty).not.toContainText("Unsaved");
+    await expectUnsavedChanges(page, false);
 
     // drag moves it
     const roof2 = await part3d(page, "unit:0");
@@ -555,7 +554,7 @@ test.describe("8. selecting and editing in 2D and 3D", () => {
     await page.mouse.move(roof2.x + 60, roof2.y + 20, { steps: 6 });
     await page.mouse.move(roof2.x + 140, roof2.y + 40, { steps: 6 });
     await page.mouse.up();
-    await expect(dirty).toContainText("Unsaved");
+    await expectUnsavedChanges(page, true);
     const moved = await part3d(page, "unit:0");
     expect(moved.x).toBeGreaterThan(roof2.x + 60);
 
@@ -630,8 +629,8 @@ test.describe("8. selecting and editing in 2D and 3D", () => {
     await page.mouse.move((first.x + second.x) / 2, (first.y + second.y) / 2, { steps: 8 });
     await page.mouse.move(first.x, first.y + 4, { steps: 8 });
     await page.mouse.up();
-    await expect(page.getByTestId("scene-problem")).toContainText("Building 2 overlaps Building 1");
-    await expect(page.getByTestId("scene-problem")).toContainText("Error");
+    await expect(page.getByTestId("placement-notes")).toContainText("Building 2 overlaps Building 1");
+    await expect(problems(page)).toContainText("error");
 
     // duplicate and delete from the 3D toolbar
     await page.getByRole("toolbar", { name: /Actions for Building 2/ }).getByRole("button", { name: /Duplicate/ }).click();
@@ -736,7 +735,6 @@ test.describe("9 + 10. circulation and validation messages", () => {
     await expect(page.locator(".status-bar")).not.toContainText("valid");
     await expect(page.getByTestId("status-problems")).toHaveCount(0);
     await expect(page.getByTestId("canvas-problem")).toHaveCount(0);
-    await expect(page.getByTestId("status-chip")).toHaveCount(0);
 
     // overlap them
     const one = await readCentre(page, "Building 1");

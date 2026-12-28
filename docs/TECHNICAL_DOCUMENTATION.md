@@ -70,7 +70,7 @@ flowchart LR
     CTL["REST controllers<br/>/api/..."]
     SVC["Services and rules<br/>TemplateService, BuildingService,<br/>GeometryRules"]
     REP["Spring Data JPA repositories"]
-    FS[("Image files<br/>uploads/")]
+    FS[("Images of older versions<br/>uploads/")]
   end
   DB[("PostgreSQL<br/>H2 in tests and e2e profile")]
   UI --> PL
@@ -302,9 +302,9 @@ flowchart TD
 3. **Mechanism.** The browser holds one cookie (`BP_SESSION`: random 256-bit value, HttpOnly, SameSite=Lax, Path=/api, Secure in the prod profile). The DB (`user_sessions`) holds only its **SHA-256 hash**, `createdAt`, `lastSeenAt`, `rotatedAt`, `expiresAt`, and the previous hash (60 s grace after rotation). Idle timeout 480 min / absolute 7 days (dev; prod 120 min / 3 days), rotation after 15 min. Login always creates a new session (anti-fixation). Changing a password invalidates all sessions and starts a fresh one; reset-password invalidates all sessions.
 4. **CSRF.** Safe methods pass. For others `CsrfOriginFilter` requires the `Origin` (or `Referer`) to equal `app.cors.allowed-origin` and, for authenticated requests outside the login/signup/logout/forgot/reset paths, an `X-CSRF-Token` header equal to an HMAC-SHA256 of the session id (constant-time compare). The token is returned by `/api/auth/me`, login and signup and kept **in memory only** in the frontend (`setCsrfToken` in `api.js`). The Axios response interceptor refetches it once on `CSRF_INVALID`.
 5. **Frontend.** [`AuthContext.jsx`](../frontend/src/context/AuthContext.jsx) (`status`: loading | authed | anon; calls `/auth/me` on load; the `onUnauthorized` handler marks the session expired), [`ProtectedRoute.jsx`](../frontend/src/components/ProtectedRoute.jsx) (redirect to `/login`, remembering the location; `PublicOnlyRoute` redirects logged-in users to the dashboard), pages `Login/Signup/ForgotPassword/ResetPassword/Settings`.
-6. **Reset e-mail.** Link `<allowed-origin>/reset-password?token=…`, valid 30 minutes, one-time (`usedAt`), only the hash stored. With `spring.mail.host` set it is e-mailed; otherwise written to `<app.storage.dir>/dev-outbox/` (never logged).
+6. **Reset e-mail.** Link `<allowed-origin>/reset-password?token=…`, valid 30 minutes, one-time (`usedAt`), only the hash stored. With `BREVO_API_KEY` set it is e-mailed through Brevo's web API, with `spring.mail.host` through that mail server; otherwise written to `<app.storage.dir>/dev-outbox/` (never logged).
 7. **Authorization.** Per-user scoping is done in services (`findProjectOwnedByUser`, `visibleOrThrow`, `manageableOrThrow`), answering 404 for other users' data. `GET /api/files/**` is public by design (capability URL, see [section 12](#12-security-performance-and-limitations)).
-8. **Status.** Implemented. Rate limiting / lockout: **not found**. E-mail through a real SMTP server: **Needs verification** (only the file fallback is covered by tests).
+8. **Status.** Implemented. Rate limiting / lockout: **not found**. E-mail through a real SMTP server: **Needs verification** (the file fallback and the request to Brevo are covered by tests).
 
 ### J. Validation and error handling
 
@@ -659,14 +659,16 @@ Keep everything secret out of git: use environment variables, or `backend/applic
 | `DB_USERNAME` | DB user | no (dev default) | same | `postgres` |
 | `DB_PASSWORD` | DB password | **yes**, unless set in `application-local.properties` | same | `<your-password>` |
 | `APP_ALLOWED_ORIGIN` | the only origin for CORS, the CSRF origin check and reset links | prod: yes | `application.properties`, `SecurityConfig`, `CsrfOriginFilter`, `PasswordResetService` | `https://app.example.com` |
-| `APP_STORAGE_DIR` | where uploaded images (and the dev outbox) are written | no | `application.properties`, `StorageService`, `ResetMailer` | `./uploads` |
+| `APP_STORAGE_DIR` | the dev outbox, and images uploaded by older versions (newer ones are in the table `stored_images`) | no | `application.properties`, `StorageService`, `ResetMailer` | `./uploads` |
+| `BREVO_API_KEY` | key from brevo.com, switches on password reset e-mails | no | `application.properties`, `ResetMailer` | `<your-key>` |
+| `MAIL_FROM` | sender of those e-mails, must be verified at Brevo | with `BREVO_API_KEY` | same | `planner@example.com` |
 | `APP_CSRF_SECRET` | stable HMAC secret for CSRF tokens | prod: yes (`prod` profile requires it) | `application-prod.properties` | `<long-random-string>` |
 | `APP_COOKIE_DOMAIN` | cookie domain (prod, optional) | no | `application-prod.properties` | `api.example.com` |
 | `SERVER_PORT` | HTTP port (Spring relaxed binding of `server.port`) | no | Spring Boot | `8081` |
 | `VITE_API_URL` | API base URL for the browser | no (default `http://localhost:8080/api`) | [`api.js`](../frontend/src/services/api.js), `frontend/.env` (copy of `.env.example`) | `http://localhost:8080/api` |
 | `E2E_API`, `E2E_ORIGIN`, `E2E_CHANNEL` | Playwright targets / browser | no | [`e2e/helpers.js`](../frontend/e2e/helpers.js), [`playwright.config.js`](../frontend/playwright.config.js) | `http://localhost:8081/api` |
 
-Other properties (not env-mapped) in `application.properties`: `app.session.cookie-name` (`BP_SESSION`), `app.session.idle-minutes` (480), `app.session.absolute-days` (7), `app.session.rotate-minutes` (15), `app.cookie.secure/same-site/path/domain`, `app.security.csrf-secret` (empty = random per start), `app.storage.max-image-bytes` (8388608), multipart limits 8 MB / 9 MB, `spring.jpa.open-in-view=false`. Optional mail: `spring.mail.host` (+ `app.mail.from`).
+Other properties (not env-mapped) in `application.properties`: `app.session.cookie-name` (`BP_SESSION`), `app.session.idle-minutes` (480), `app.session.absolute-days` (7), `app.session.rotate-minutes` (15), `app.cookie.secure/same-site/path/domain`, `app.security.csrf-secret` (empty = random per start), `app.storage.max-image-bytes` (8388608), `app.storage.max-total-bytes` (314572800, all images together), multipart limits 8 MB / 9 MB, `spring.jpa.open-in-view=false`. Optional mail: `spring.mail.host` (+ `app.mail.from`).
 
 **Profiles.** *default*: HTTP cookie (`secure=false`), long sessions, `ddl-auto=update`. *prod* ([`application-prod.properties`](../backend/src/main/resources/application-prod.properties)): `Secure` cookie, 120 min idle / 3 days absolute, required CSRF secret, forwarded-headers strategy. *e2e* ([`application-e2e.properties`](../backend/src/main/resources/application-e2e.properties)): H2 in memory, `create-drop`, storage `./uploads-e2e`. Tests use `src/test/resources/application-test.properties`.
 
@@ -683,11 +685,11 @@ Other properties (not env-mapped) in `application.properties`: `app.session.cook
 * Input validation on all request records and on geometry (see J).
 
 **Findings / gaps to know about**
-* `GET /api/files/{key}` is **public** (needed so `<img>` works without the cookie); security rests on unguessable UUID names. Anyone with a link can read an uploaded floor plan, and uploads are not deleted when a template is deleted or its image replaced (no cleanup code found).
+* `GET /api/files/{key}` is **public** (needed so `<img>` works without the cookie); security rests on unguessable UUID names. Anyone with a link can read an uploaded floor plan. Images that no template uses are deleted after a day (`StorageService.purgeUnused`).
 * No rate limiting or account lockout was found (login, signup, forgot-password).
 * The server does not enforce placement rules (overlap/boundary): the client can save any positions within the ±100000 m request range.
 * `spring.jpa.hibernate.ddl-auto=update` is used in the default profile; convenient, but not a managed migration process.
-* No lint, no CI, no Docker/deployment files, no dependency audit in the repository (`npm install` reports advisories; not reviewed here).
+* No lint, no CI, no dependency audit in the repository (`npm install` reports advisories; not reviewed here).
 * Logging: SLF4J is used in `GlobalExceptionHandler` (unexpected errors with stack trace) and the start-up tasks; there is no logging configuration, request logging or audit log.
 * Accessibility: many controls have ARIA labels/roles, dialogs trap focus, the tree implements arrow-key navigation, and an e2e test checks that icon-only controls have names; no screen-reader testing, colour-contrast audit or cross-browser testing (only Chrome) was performed.
 

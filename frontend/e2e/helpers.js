@@ -44,6 +44,14 @@ export async function createProject(page, name = "E2E Project", siteWidth = 120,
   return (await response.json()).id;
 }
 
+/** The button in the status bar that counts the errors and warnings of the whole plan; it only exists while there are any. */
+export const problems = (page) => page.getByTestId("status-problems");
+
+/** Waits until leaving the page would (or would not) bring up the browser's own warning about unsaved changes. */
+export async function expectUnsavedChanges(page, expected) {
+  await expect.poll(() => page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })))).toBe(expected);
+}
+
 export async function openPlanner(page, projectId) {
   await page.goto(`/project/${projectId}/site`);
   await expect(page.getByRole("button", { name: /^Save/ })).toBeVisible();

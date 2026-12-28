@@ -29,7 +29,7 @@ test.describe("dashboard", () => {
     await expect(page.locator(".project-card")).toHaveCount(3);
 
     await page.getByLabel("Sort projects").selectOption("name");
-    expect(await page.locator(".project-card__title").allInnerTexts()).toEqual(["Alpha Court", "Mid Park", "Zeta Heights"]);
+    await expect(page.locator(".project-card__title")).toHaveText(["Alpha Court", "Mid Park", "Zeta Heights"]);
 
     await page.getByRole("searchbox", { name: "Search projects" }).fill("park");
     await expect(page.locator(".project-card")).toHaveCount(1);

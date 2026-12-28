@@ -1,8 +1,9 @@
 package com.college.building.storage;
 
-import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -10,13 +11,16 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
- * File storage for uploaded floor-plan images. Today this is a directory on disk; the rest of the application
- * only knows the opaque key, so it can be swapped for S3 / object storage without touching the database.
+ * Storage for uploaded floor-plan images. They are kept in the database, because free servers lose their files on
+ * every restart. Images uploaded by older versions are still read from the storage directory. The rest of the
+ * application only knows the opaque key.
  */
 @Service
 public class StorageService {
@@ -27,18 +31,19 @@ public class StorageService {
     private static final Pattern KEY_PATTERN =
             Pattern.compile("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(png|jpg|webp)$");
 
+    private final StoredImageRepository images;
     private final Path root;
     private final long maxBytes;
+    private final long maxTotalBytes;
 
-    public StorageService(@Value("${app.storage.dir:./uploads}") String dir,
-                          @Value("${app.storage.max-image-bytes:8388608}") long maxBytes) {
+    public StorageService(StoredImageRepository images,
+                          @Value("${app.storage.dir:./uploads}") String dir,
+                          @Value("${app.storage.max-image-bytes:8388608}") long maxBytes,
+                          @Value("${app.storage.max-total-bytes:314572800}") long maxTotalBytes) {
+        this.images = images;
         this.root = Paths.get(dir).toAbsolutePath().normalize();
         this.maxBytes = maxBytes;
-    }
-
-    @PostConstruct
-    void init() throws IOException {
-        Files.createDirectories(root);
+        this.maxTotalBytes = maxTotalBytes;
     }
 
     public static boolean isValidKey(String key) {
@@ -69,25 +74,31 @@ public class StorageService {
             throw new IllegalArgumentException("Only PNG, JPEG or WebP images are supported");
         }
 
-        String key = UUID.randomUUID() + "." + extension;
-        try {
-            Files.write(root.resolve(key), bytes);
-        } catch (IOException ex) {
-            throw new UncheckedIOException("Could not store the file", ex);
+        // A free database is small; once it is full, nothing at all could be saved any more
+        if (images.totalBytes() + bytes.length > maxTotalBytes) {
+            throw new IllegalArgumentException("There is no space left for more images. Please continue without one");
         }
+
+        String key = UUID.randomUUID() + "." + extension;
+        images.save(new StoredImage(key, bytes));
         return new StoredFile(key, contentType, bytes.length);
     }
 
     public boolean exists(String key) {
-        return isValidKey(key) && Files.isRegularFile(root.resolve(key).normalize());
+        return isValidKey(key) && (images.existsById(key) || Files.isRegularFile(root.resolve(key)));
     }
 
     public Optional<byte[]> load(String key) {
         if (!isValidKey(key)) {
             return Optional.empty();
         }
-        Path file = root.resolve(key).normalize();
-        if (!file.startsWith(root) || !Files.isRegularFile(file)) {
+        Optional<byte[]> stored = images.findById(key).map(StoredImage::getData);
+        if (stored.isPresent()) {
+            return stored;
+        }
+        // a valid key contains no slashes, so this cannot leave the directory
+        Path file = root.resolve(key);
+        if (!Files.isRegularFile(file)) {
             return Optional.empty();
         }
         try {
@@ -95,6 +106,13 @@ public class StorageService {
         } catch (IOException ex) {
             throw new UncheckedIOException(ex);
         }
+    }
+
+    /** An image is uploaded before its template is saved, so give people a day to finish. */
+    @Scheduled(fixedDelayString = "PT6H")
+    @Transactional
+    public void purgeUnused() {
+        images.deleteUnused(Instant.now().minus(Duration.ofDays(1)));
     }
 
     public static String contentTypeOf(String key) {
